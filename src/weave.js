@@ -2,17 +2,18 @@ import { DRAW_RADIUS as RADIUS } from './rings'
 
 export const MAX = 500
 
-const GAP_PER_WIRE = 0.1   // space between neighbors in a row: higher = looser
-const ROW_RATIO = 0.5      // row spacing, as a fraction of column spacing
 const SPRITE_RES = 4
 const MIN_RING_PIXELS = 12
-const PATCH_PADDING = 1
+const LAYERS = 4           // height slices per ring, so crossings overlap correctly
+const SLICE_PADDING = 0.03 // radians, hides the seams between slices
 const MESH_TILE = 6
 const MESH_LINE = 1 / 6
 const BLEED = 1
 
 const COLORS = {
-  metal: [[0, '#1f2226'], [0.38, '#b9bec6'], [0.67, '#9da2ab'], [1, '#464b54']],
+  metal: [[1, '#2b2e34'], [0.8, '#6d727b'], [0.6, '#959aa3'], [0.4, '#adb2ba'], [0.2, '#bfc4cb']], // [width, color]
+  // [width, color], width is in wire thicknesses
+  shadow: [[1.7, 'rgba(12, 15, 24, 0.08)'], [1.5, 'rgba(12, 15, 24, 0.1)'], [1.25, 'rgba(12, 15, 24, 0.14)']],
   ghost: '#f1f1f4',
   fill: '#93c5fd',
   remove: '#fca5a5',
@@ -23,13 +24,13 @@ const COLORS = {
   meshLine: '#b4b9c1',
 }
 
-// builds everything needed to draw rings with a given wire thickness
-export function createWeave(WIRE) {
-  const INNER = RADIUS - WIRE / 2
-  const OUTER = RADIUS + WIRE / 2
-  const DX = OUTER * 2 + WIRE * GAP_PER_WIRE
-  const DY = DX * ROW_RATIO
-  const MARGIN = Math.ceil(OUTER) + 1
+// builds everything needed to draw rings of one size (see describeRing)
+export function createWeave({ wire, tilt, spacing }) {
+  const OUTER = RADIUS + wire / 2
+  const RADIUS_X = RADIUS * Math.cos((tilt * Math.PI) / 180) // tilted rings look narrower
+  const DX = OUTER * 2 * spacing
+  const DY = OUTER // rings two rows apart touch
+  const MARGIN = Math.ceil(RADIUS + wire) // leaves room for shadows
   const NEIGHBOR = Math.hypot(DX / 2, DY)
   const HIT_RADIUS = NEIGHBOR / 2
 
@@ -79,28 +80,26 @@ export function createWeave(WIRE) {
     return ids
   }
 
-  function makeSprite(style, from = 0, to = 360) {
+  // arcs are [from, to] pairs in radians
+  function makeSprite(style, arcs = [[0, Math.PI * 2]]) {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = MARGIN * 2 * SPRITE_RES
     const ctx = canvas.getContext('2d')
     ctx.scale(SPRITE_RES, SPRITE_RES)
     ctx.translate(MARGIN, MARGIN)
-    ctx.lineWidth = WIRE
-    if (Array.isArray(style)) {
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, OUTER)
-      for (const [t, color] of style) g.addColorStop((INNER + t * WIRE) / OUTER, color)
-      ctx.strokeStyle = g
-    } else {
-      ctx.strokeStyle = style
+    for (const [width, color] of Array.isArray(style) ? style : [[1, style]]) {
+      ctx.lineWidth = wire * width
+      ctx.strokeStyle = color
+      for (const [from, to] of arcs) {
+        ctx.beginPath()
+        ctx.ellipse(0, 0, RADIUS_X, RADIUS, 0, from, to)
+        ctx.stroke()
+      }
     }
-    ctx.beginPath()
-    ctx.arc(0, 0, RADIUS, (from * Math.PI) / 180, (to * Math.PI) / 180)
-    ctx.stroke()
     return canvas
   }
 
   const SPRITES = {
-    silver: makeSprite(COLORS.metal),
     ghost: makeSprite(COLORS.ghost),
     fill: makeSprite(COLORS.fill),
     remove: makeSprite(COLORS.remove),
@@ -108,26 +107,34 @@ export function createWeave(WIRE) {
     erase: makeSprite(COLORS.erase),
   }
 
-  // which angles of a ring are crossed by its lower-right neighbor
-  const spreads = []
-  for (const r of [INNER, RADIUS, OUTER]) {
-    for (const s of [INNER, OUTER]) {
-      const cos = (r * r + NEIGHBOR * NEIGHBOR - s * s) / (2 * r * NEIGHBOR)
-      spreads.push((Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI)
+  // Even rows lean right side up, odd rows left side up. Each ring is cut into
+  // slices from its lowest part to its highest.
+  const slices = (flip) => Array.from({ length: LAYERS }, (_, i) => {
+    const side = flip ? -1 : 1
+    const arcs = (padding) => {
+      const from = Math.acos((2 * (i + 1)) / LAYERS - 1) - padding
+      const to = Math.acos((2 * i) / LAYERS - 1) + padding
+      return [[from, to], [-to, -from]].map(([a, b]) => (flip ? [Math.PI - b, Math.PI - a] : [a, b]))
     }
-  }
-  const near = Math.min(...spreads) - PATCH_PADDING
-  const far = Math.max(...spreads) + PATCH_PADDING
-  const toward = (Math.atan2(DY, DX / 2) * 180) / Math.PI
 
-  const upper = [toward - far, toward - near]
-  const lower = [toward + near, toward + far]
-  const mirror = ([a, b]) => [180 - b, 180 - a]
-  const patch = ([from, to]) => makeSprite(COLORS.metal, from, to)
-  const PATCHES = {
-    even: { right: patch(upper), left: patch(mirror(lower)) },
-    odd: { right: patch(lower), left: patch(mirror(upper)) },
-  }
+    // keep only the strip this slice covers, which is much faster to draw
+    const ends = [i, i + 1].map((n) => side * RADIUS_X * ((2 * n) / LAYERS - 1))
+    const x = Math.max(0, Math.floor(MARGIN + Math.min(...ends) - wire))
+    const width = Math.min(MARGIN * 2, Math.ceil(MARGIN + Math.max(...ends) + wire)) - x
+    const crop = (full) => {
+      const image = document.createElement('canvas')
+      image.width = width * SPRITE_RES
+      image.height = full.height
+      image.getContext('2d').drawImage(full, -x * SPRITE_RES, 0)
+      return image
+    }
+    return {
+      metal: crop(makeSprite(COLORS.metal, arcs(SLICE_PADDING))),
+      shadow: crop(makeSprite(COLORS.shadow, arcs(0))),
+      x, width,
+    }
+  })
+  const SLICES = [slices(false), slices(true)]
 
   const meshSize = Math.round(MESH_TILE * (window.devicePixelRatio || 1))
   const MESH = document.createElement('canvas')
@@ -182,21 +189,29 @@ export function createWeave(WIRE) {
       return
     }
 
+    // lowest slices first; each layer casts its shadow on the ones below it.
+    // 'source-atop' keeps shadows on metal that's already drawn, never on the background
+    for (let layer = 0; layer < LAYERS; layer++) {
+      for (const part of ['shadow', 'metal']) {
+        ctx.globalCompositeOperation = part === 'shadow' ? 'source-atop' : 'source-over'
+        each((row, col, on) => {
+          if (!on) return
+          const slice = SLICES[row % 2][layer]
+          ctx.drawImage(slice[part], spotX(row, col) - MARGIN + slice.x, spotY(row) - MARGIN,
+            slice.width, MARGIN * 2)
+        })
+      }
+    }
+
+    // empty spots go behind the metal, so they don't catch shadows either
+    ctx.globalCompositeOperation = 'destination-over'
     if (showGrid) each((row, col) => stamp(ctx, SPRITES.ghost, row, col))
-    each((row, col, on) => on && stamp(ctx, SPRITES.silver, row, col))
-    each((row, col, on) => {
-      if (!on || row + 1 >= rows) return
-      const odd = row % 2
-      const right = col + odd
-      const left = right - 1
-      const arcs = odd ? PATCHES.odd : PATCHES.even
-      if (right < cols && cells[(row + 1) * MAX + right]) stamp(ctx, arcs.right, row, col)
-      if (left >= 0 && cells[(row + 1) * MAX + left]) stamp(ctx, arcs.left, row, col)
-    })
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   return {
-    EDGE: MARGIN - OUTER, // where the piece really starts
+    // where the piece really starts
+    EDGE: { x: MARGIN - RADIUS_X - wire / 2, y: MARGIN - OUTER },
     PAINT_STEP: HIT_RADIUS / 2,
     SPRITES, spotAt, spotsInBox, isDetailed, gridWidth, gridHeight, stamp, drawPiece,
   }

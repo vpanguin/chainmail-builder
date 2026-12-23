@@ -1,7 +1,5 @@
 // real jump ring sizes and the rules for them
-export const DRAW_RADIUS = 30     // ring radius on screen, before zoom
-const DRAWN_WIRE_SCALE = 0.7      // draw wire thinner than true, so it's readable
-const MAX_DRAWN_WIRE = 11
+export const DRAW_RADIUS = 30     // ring radius to the middle of the wire, before zoom
 const MM_PER_INCH = 25.4
 
 const MIN_AR = 2.9
@@ -17,6 +15,31 @@ export const GAUGES = { // wire diameter in mm
   SWG: { 12: 2.64, 14: 2.03, 16: 1.63, 18: 1.22, 20: 0.91, 22: 0.71, 24: 0.56 },
 }
 
+// How rings sit when the weave is spread open sideways, by aspect ratio.
+// Worked out for rigid rings that touch but never pass through each other:
+// tilt = lean in degrees, spacing = distance between rings in a row, in outer diameters.
+const POSES = [
+  { ar: 3, tilt: 33, spacing: 0.504 },
+  { ar: 3.2, tilt: 30.5, spacing: 0.552 },
+  { ar: 3.5, tilt: 30, spacing: 0.616 },
+  { ar: 4, tilt: 28.5, spacing: 0.704 },
+  { ar: 4.5, tilt: 28, spacing: 0.78 },
+  { ar: 5, tilt: 27.5, spacing: 0.844 },
+  { ar: 5.5, tilt: 27, spacing: 0.9 },
+  { ar: 6, tilt: 26, spacing: 0.948 },
+]
+
+function poseFor(ar) {
+  const x = Math.min(POSES.at(-1).ar, Math.max(POSES[0].ar, ar))
+  const i = Math.max(1, POSES.findIndex((p) => p.ar >= x))
+  const [a, b] = [POSES[i - 1], POSES[i]]
+  const t = (x - a.ar) / (b.ar - a.ar)
+  return {
+    tilt: a.tilt + (b.tilt - a.tilt) * t,
+    spacing: a.spacing + (b.spacing - a.spacing) * t,
+  }
+}
+
 export const DEFAULT_RING = { system: 'AWG', gauge: '18', id: '4.5', unit: 'mm' }
 
 export function describeRing({ system, gauge, id, unit }) {
@@ -28,9 +51,7 @@ export function describeRing({ system, gauge, id, unit }) {
 
   const wd = GAUGES[system][gauge]
   const ar = idMm / wd
-  const od = idMm + 2 * wd
-  const trueWire = (2 * DRAW_RADIUS) / (ar + 1)
-  const wire = Math.min(trueWire * DRAWN_WIRE_SCALE, MAX_DRAWN_WIRE)
+  const wire = (2 * DRAW_RADIUS) / (ar + 1) // true thickness, so touching rings look like they touch
 
   let ok = true
   let message = 'Good ratio for European 4-in-1.'
@@ -46,5 +67,8 @@ export function describeRing({ system, gauge, id, unit }) {
     message = 'This will work, but it will be loose.'
   }
 
-  return { ok, message, ar, wire, mmPerUnit: od / (2 * DRAW_RADIUS + wire) }
+  return {
+    ok, message, ar, wire, ...poseFor(ar),
+    mmPerUnit: (idMm + wd) / (2 * DRAW_RADIUS),
+  }
 }

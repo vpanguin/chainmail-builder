@@ -50,7 +50,7 @@ function drawRuler(ctx, screen, view, edge, mmPerUnit) {
     const pxPerMm = view.scale / (mmPerUnit * correction)
     const step = RULER.steps.find((s) => s * pxPerMm >= RULER.minLabelGap) ?? RULER.steps.at(-1)
     const tick = step / RULER.minorPerMajor
-    const zero = (horizontal ? view.x : view.y) + edge * view.scale
+    const zero = horizontal ? view.x + edge.x * view.scale : view.y + edge.y * view.scale
     const start = horizontal ? RULER.left : RULER.top
     const end = horizontal ? screen.w : screen.h
 
@@ -101,7 +101,7 @@ export default function App() {
   const canvasRef = useRef(null)
 
   const info = describeRing(ring)
-  const weave = useMemo(() => createWeave(info.wire), [info.wire])
+  const weave = useMemo(() => createWeave(describeRing(ring)), [ring])
   const {
     EDGE, PAINT_STEP, SPRITES, spotAt, spotsInBox, isDetailed,
     gridWidth, gridHeight, stamp, drawPiece,
@@ -111,8 +111,8 @@ export default function App() {
   const detailScale = big ? view.scale : 1
 
   // real size of the whole grid (approximate)
-  const widthMm = (gridWidth(size.cols) - EDGE * 2) * info.mmPerUnit * RULER_CORRECTION.x
-  const heightMm = (gridHeight(size.rows) - EDGE * 2) * info.mmPerUnit * RULER_CORRECTION.y
+  const widthMm = (gridWidth(size.cols) - EDGE.x * 2) * info.mmPerUnit * RULER_CORRECTION.x
+  const heightMm = (gridHeight(size.rows) - EDGE.y * 2) * info.mmPerUnit * RULER_CORRECTION.y
 
   const ringCount = useMemo(() => {
     let count = 0

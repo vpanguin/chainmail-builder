@@ -41,11 +41,11 @@ export default function AdvancedMenu({ ring, onApply }) {
       <button className="primary" style={{ margin: 0 }} disabled={!info.ok}>Apply</button>
 
       <p style={{ width: '100%', margin: 0, fontSize: 13, color: info.ok ? '#6b6f78' : '#d9534f' }}>
-        {info.ar && `Aspect ratio ${info.ar.toFixed(2)}. `}{info.message}
+        {info.ar && `Aspect ratio ${info.ar.toFixed(2)}. `}{info.ok && `Rings tilt about ${Math.round(info.tilt)}°. `}{info.message}
       </p>
       <p style={{ width: '100%', margin: 0, fontSize: 13, color: '#9a6700' }}>
-        ⚠ Sizes are estimates. The ruler measures the flat drawing, so a real woven piece will
-        likely be shorter. Very thick wire is also drawn a bit thinner than it is.
+        ⚠ Sizes are estimates for a piece spread open sideways. A relaxed or stretched piece will
+        measure differently.
       </p>
     </form>
   )
