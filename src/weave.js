@@ -38,6 +38,16 @@ export function createWeave({ wire, tilt, spacing }) {
   const spotY = (row) => MARGIN + row * DY
   const gridWidth = (cols) => MARGIN * 2 + (cols - 1) * DX + DX / 2
   const gridHeight = (rows) => MARGIN * 2 + (rows - 1) * DY
+  // where the piece really starts, inside the margin
+  const EDGE = { x: MARGIN - RADIUS_X - wire / 2, y: MARGIN - OUTER }
+  const pieceWidth = (cols) => gridWidth(cols) - EDGE.x * 2
+  const pieceHeight = (rows) => gridHeight(rows) - EDGE.y * 2
+
+  // the grid whose piece comes closest to this size
+  const gridForSize = (width, height) => ({
+    rows: Math.max(1, 1 + Math.round((height - pieceHeight(1)) / DY)),
+    cols: Math.max(1, 1 + Math.round((width - pieceWidth(1)) / DX)),
+  })
   const isDetailed = (scale) => scale * OUTER * 2 >= MIN_RING_PIXELS
 
   function range(x1, y1, x2, y2, pad, rows, cols) {
@@ -210,8 +220,7 @@ export function createWeave({ wire, tilt, spacing }) {
   }
 
   return {
-    // where the piece really starts
-    EDGE: { x: MARGIN - RADIUS_X - wire / 2, y: MARGIN - OUTER },
+    EDGE, pieceWidth, pieceHeight, gridForSize,
     PAINT_STEP: HIT_RADIUS / 2,
     SPRITES, spotAt, spotsInBox, isDetailed, gridWidth, gridHeight, stamp, drawPiece,
   }

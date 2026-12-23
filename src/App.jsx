@@ -15,6 +15,10 @@ const FIT_MAX_ZOOM = 1.5
 const FIT_FILL = 0.95
 const EXPORT_MAX_SCALE = 2
 const EXPORT_MAX_PIXELS = 8000
+const UNITS = { // for typing in a target size
+  cm: { mm: 10, digits: 1 },
+  inches: { mm: 25.4, digits: 2 },
+}
 const HOVER_OPACITY = 0.7
 const DASH = [8, 6]
 const DASH_WIDTH = 2
@@ -84,6 +88,9 @@ function drawRuler(ctx, screen, view, edge, mmPerUnit) {
 
 export default function App() {
   const [size, setSize] = useState(DEFAULT_SIZE)
+  const [sizeForm, setSizeForm] = useState({
+    unit: 'rings', cols: DEFAULT_SIZE.cols, rows: DEFAULT_SIZE.rows, edited: false,
+  })
   const [ring, setRing] = useState(DEFAULT_RING)
   const [advanced, setAdvanced] = useState(false)
   const [cells] = useState(() => new Uint8Array(MAX * MAX))
@@ -104,15 +111,17 @@ export default function App() {
   const weave = useMemo(() => createWeave(describeRing(ring)), [ring])
   const {
     EDGE, PAINT_STEP, SPRITES, spotAt, spotsInBox, isDetailed,
-    gridWidth, gridHeight, stamp, drawPiece,
+    gridWidth, gridHeight, pieceWidth, pieceHeight, gridForSize, stamp, drawPiece,
   } = weave
 
   const big = size.rows > LIMIT || size.cols > LIMIT
   const detailScale = big ? view.scale : 1
 
   // real size of the whole grid (approximate)
-  const widthMm = (gridWidth(size.cols) - EDGE.x * 2) * info.mmPerUnit * RULER_CORRECTION.x
-  const heightMm = (gridHeight(size.rows) - EDGE.y * 2) * info.mmPerUnit * RULER_CORRECTION.y
+  const mmX = info.mmPerUnit * RULER_CORRECTION.x
+  const mmY = info.mmPerUnit * RULER_CORRECTION.y
+  const widthMm = pieceWidth(size.cols) * mmX
+  const heightMm = pieceHeight(size.rows) * mmY
 
   const ringCount = useMemo(() => {
     let count = 0
@@ -173,11 +182,41 @@ export default function App() {
     setPopup(null)
   }
 
+  // the size boxes, filled in to match the grid on screen
+  function currentSize(name) {
+    const unit = UNITS[name]
+    const show = (mm) => (mm / unit.mm).toFixed(unit.digits)
+    return {
+      unit: name, edited: false,
+      cols: unit ? show(widthMm) : size.cols,
+      rows: unit ? show(heightMm) : size.rows,
+    }
+  }
+
+  // convert the boxes to the new unit, but leave numbers the user just typed alone
+  function changeUnit(e) {
+    const unit = e.target.value
+    setSizeForm(sizeForm.edited ? { ...sizeForm, unit } : currentSize(unit))
+  }
+
   function resize(e) {
     e.preventDefault()
-    const form = e.target
-    const data = new FormData(form)
-    const next = { rows: Number(data.get('rows')), cols: Number(data.get('cols')) }
+    const unit = UNITS[sizeForm.unit]
+    const [cols, rows] = [Number(sizeForm.cols), Number(sizeForm.rows)]
+    const next = unit ? gridForSize((cols * unit.mm) / mmX, (rows * unit.mm) / mmY) : { rows, cols }
+
+    if (next.rows > MAX || next.cols > MAX) {
+      const most = [pieceWidth(MAX) * mmX, pieceHeight(MAX) * mmY]
+        .map((mm) => (mm / unit.mm).toFixed(unit.digits)).join(' × ')
+      return setPopup({
+        title: 'That size is too big',
+        message: `It needs ${next.cols.toLocaleString()} × ${next.rows.toLocaleString()} rings, and the limit is ${MAX} × ${MAX}.`,
+        note: `The biggest size with these rings is about ${most} ${sizeForm.unit}.`,
+        onCancel: () => setPopup(null),
+      })
+    }
+
+    setSizeForm({ ...sizeForm, edited: false })
     const goingBig = next.rows > LIMIT || next.cols > LIMIT
 
     if (!goingBig || big) return applySize(next)
@@ -189,7 +228,7 @@ export default function App() {
       confirmLabel: 'Switch',
       onConfirm: () => applySize(next),
       onCancel: () => {
-        form.reset()
+        setSizeForm(currentSize(sizeForm.unit))
         setPopup(null)
       },
     })
@@ -432,6 +471,13 @@ export default function App() {
     })
   }
 
+  const sizeInput = {
+    type: 'number',
+    required: true,
+    ...(UNITS[sizeForm.unit] ? { min: 0.01, step: 'any' } : { min: 1, max: MAX, step: 1 }),
+    onChange: (e) => setSizeForm({ ...sizeForm, [e.target.name]: e.target.value, edited: true }),
+  }
+
   return (
     <main>
       <header>
@@ -464,12 +510,15 @@ export default function App() {
         <form className="group" onSubmit={resize}>
           <label>
             Width
-            <input name="cols" type="number" min="1" max={MAX} defaultValue={size.cols} required />
+            <input name="cols" {...sizeInput} value={sizeForm.cols} />
           </label>
           <label>
             Height
-            <input name="rows" type="number" min="1" max={MAX} defaultValue={size.rows} required />
+            <input name="rows" {...sizeInput} value={sizeForm.rows} />
           </label>
+          <select name="unit" aria-label="Size unit" value={sizeForm.unit} onChange={changeUnit}>
+            {['rings', ...Object.keys(UNITS)].map((u) => <option key={u}>{u}</option>)}
+          </select>
           <button type="submit">Resize</button>
         </form>
 

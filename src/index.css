@@ -43,8 +43,9 @@ button.primary:hover:not(:disabled) { background: #3a3d46; }
 
 label { display: flex; align-items: center; gap: 6px; padding-left: 8px; font-size: 14px; }
 
-input[type='number'] {
-  width: 70px;
+input[type='number'] { width: 70px; }
+
+input[type='number'], .toolbar select {
   padding: 6px 8px;
   border: 1px solid #e2e3e8;
   border-radius: 7px;

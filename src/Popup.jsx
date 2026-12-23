@@ -12,11 +12,13 @@ export default function Popup({ title, message, note, confirmLabel, onConfirm, o
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
           <button autoFocus onClick={onCancel} style={{ border: '1px solid #e2e3e8' }}>
-            Cancel
+            {onConfirm ? 'Cancel' : 'OK'}
           </button>
-          <button className="primary" onClick={onConfirm} style={{ margin: 0 }}>
-            {confirmLabel}
-          </button>
+          {onConfirm && (
+            <button className="primary" onClick={onConfirm} style={{ margin: 0 }}>
+              {confirmLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>
