@@ -2,11 +2,12 @@
 
 Draw European 4-in-1 chainmail in your browser and see roughly how big it will be in real life.
 
-![Chainmail Builder with a partly filled grid](docs/screenshot.png)
+![Chainmail Builder with rows of rings in eight colors](docs/screenshot.png)
 
 ## Features
 
 - Place, erase and box-select rings
+- Use eight ring colors, with a count of each
 - Set the wire gauge (AWG or SWG) and inner diameter, and see if the rings will work for this weave
 - Set the grid size in rings, centimeters or inches
 - See real-size rulers, a ring count and an estimated size
@@ -28,8 +29,8 @@ Then open the link it prints, usually http://localhost:5173.
 ## How to use it
 
 1. **Pick your rings.** Click **Advanced**, choose a gauge and inner diameter, then click **Apply**. Fractions like `5/32` work too.
-2. **Set the size.** Type a width and height, choose rings, cm or inches, then click **Resize**. The app uses the closest whole number of rings, up to 500 × 500.
-3. **Draw.** Click or drag on the grid to place rings.
+2. **Set the size.** Type a width and height, choose rings, cm or inches, then click **Resize**. The app uses the closest whole number of rings, up to 500 × 500. You can also click the **+** buttons on the right and bottom edges to add a column or row.
+3. **Draw.** Pick a color, then click or drag on the grid to place rings. Draw over a ring to change its color.
 4. **Save.** Click **Save PNG** to download a picture of your design.
 
 > **Designs aren't saved in the app yet.** Refreshing or closing the page clears your work, and a PNG can't be loaded back in.
@@ -40,10 +41,11 @@ Then open the link it prints, usually http://localhost:5173.
 |---|---|
 | Place rings | Left-click or drag in **Place** mode |
 | Erase rings | Right-click or drag, or use **Erase** mode |
-| Fill an area | Drag a box in **Select** mode |
+| Fill an area with the picked color | Drag a box in **Select** mode |
 | Clear an area | Right-drag a box in **Select** mode |
 | Delete the area you just filled | `Delete` or `Backspace` |
 | Deselect | `Esc` |
+| Add 10 rows or columns | `Shift` + click a **+** button |
 | Zoom | Scroll, or use **−** and **+** |
 | Move around | `Space` + drag, or middle-click and drag |
 | See the whole grid | **Fit** |
@@ -75,6 +77,6 @@ Built with React and Vite. The rings are drawn on an HTML canvas.
 | `src/App.jsx` | Main screen, tools, zoom and rulers |
 | `src/weave.js` | Ring layout and drawing |
 | `src/chrome.js` | Chrome look of the rings |
-| `src/rings.js` | Wire gauges, aspect ratio and tilt |
+| `src/rings.js` | Ring colors, wire gauges, aspect ratio and tilt |
 | `src/AdvancedMenu.jsx` | Ring settings |
 | `src/Popup.jsx` | Popup messages |

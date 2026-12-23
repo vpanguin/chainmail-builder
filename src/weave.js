@@ -1,5 +1,5 @@
-import { DRAW_RADIUS as RADIUS } from './rings'
-import { paintChromeRing } from './chrome'
+import { DRAW_RADIUS as RADIUS, RING_COLORS } from './rings'
+import { paintChromeRing, tintRing } from './chrome'
 
 export const MAX = 500
 
@@ -17,12 +17,13 @@ const COLORS = {
   ghost: '#f1f1f4',
   fill: '#93c5fd',
   remove: '#fca5a5',
-  place: '#8b9099',
   erase: '#d9534f',
   farBackground: '#f4f4f6',
-  mesh: '#7b808a',
-  meshLine: '#b4b9c1',
+  mesh: [123, 128, 138],
+  meshLine: [180, 185, 193],
 }
+
+export const tinted = (rgb, tint) => `rgb(${rgb.map((v, n) => Math.round(v * tint[n])).join(', ')})`
 
 // builds everything needed to draw rings of one size (see describeRing)
 export function createWeave({ wire, tilt, spacing }) {
@@ -113,7 +114,6 @@ export function createWeave({ wire, tilt, spacing }) {
     ghost: makeSprite(COLORS.ghost),
     fill: makeSprite(COLORS.fill),
     remove: makeSprite(COLORS.remove),
-    place: makeSprite(COLORS.place),
     erase: makeSprite(COLORS.erase),
   }
 
@@ -123,7 +123,7 @@ export function createWeave({ wire, tilt, spacing }) {
 
   // Even rows lean right side up, odd rows left side up. Each ring is cut into
   // slices from its lowest part to its highest.
-  const slices = (flip) => {
+  const slices = (flip, ring) => {
     const side = flip ? -1 : 1
     return Array.from({ length: LAYERS }, (_, i) => {
       const arcs = (padding) => {
@@ -137,7 +137,7 @@ export function createWeave({ wire, tilt, spacing }) {
       const cut = metal.getContext('2d')
       cut.setTransform(1, 0, 0, 1, 0, 0)
       cut.globalCompositeOperation = 'source-in'
-      cut.drawImage(chrome, 0, 0)
+      cut.drawImage(ring, 0, 0)
 
       // keep only the strip this slice covers, which is much faster to draw
       const ends = [i, i + 1].map((n) => side * RADIUS_X * ((2 * n) / LAYERS - 1))
@@ -157,22 +157,42 @@ export function createWeave({ wire, tilt, spacing }) {
       }
     })
   }
-  const SLICES = [slices(false), slices(true)]
 
-  const meshSize = Math.round(MESH_TILE * (window.devicePixelRatio || 1))
-  const MESH = document.createElement('canvas')
-  MESH.width = MESH.height = meshSize
-  const mesh = MESH.getContext('2d')
-  mesh.fillStyle = COLORS.mesh
-  mesh.fillRect(0, 0, meshSize, meshSize)
-  mesh.strokeStyle = COLORS.meshLine
-  mesh.lineWidth = meshSize * MESH_LINE
-  mesh.beginPath()
-  mesh.moveTo(0, 0)
-  mesh.lineTo(meshSize, meshSize)
-  mesh.moveTo(meshSize, 0)
-  mesh.lineTo(0, meshSize)
-  mesh.stroke()
+  // images for each color, made the first time that color is used
+  const sliceCache = []
+  function slicesFor(color) {
+    if (!sliceCache[color]) {
+      const ring = tintRing(chrome, RING_COLORS[color - 1].tint)
+      sliceCache[color] = [slices(false, ring), slices(true, ring)]
+    }
+    return sliceCache[color]
+  }
+
+  const previewCache = []
+  const previewFor = (color) =>
+    (previewCache[color] ??= makeSprite(tinted([190, 194, 201], RING_COLORS[color - 1].tint)))
+
+  // the pattern that stands in for rings when they're too small to see
+  const meshCache = []
+  function meshFor(color) {
+    if (meshCache[color]) return meshCache[color]
+    const { tint } = RING_COLORS[color - 1]
+    const size = Math.round(MESH_TILE * (window.devicePixelRatio || 1))
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    const mesh = canvas.getContext('2d')
+    mesh.fillStyle = tinted(COLORS.mesh, tint)
+    mesh.fillRect(0, 0, size, size)
+    mesh.strokeStyle = tinted(COLORS.meshLine, tint)
+    mesh.lineWidth = size * MESH_LINE
+    mesh.beginPath()
+    mesh.moveTo(0, 0)
+    mesh.lineTo(size, size)
+    mesh.moveTo(size, 0)
+    mesh.lineTo(0, size)
+    mesh.stroke()
+    return (meshCache[color] = canvas)
+  }
 
   function stamp(ctx, sprite, row, col) {
     ctx.drawImage(sprite, spotX(row, col) - MARGIN, spotY(row) - MARGIN, MARGIN * 2, MARGIN * 2)
@@ -191,24 +211,27 @@ export function createWeave({ wire, tilt, spacing }) {
         ctx.fillStyle = COLORS.farBackground
         ctx.fillRect(0, 0, gridWidth(cols), gridHeight(rows))
       }
-      ctx.beginPath()
+      const paths = [] // one per color
       for (let row = r0; row <= r1; row++) {
-        let start = -1
-        for (let col = c0; col <= c1 + 1; col++) {
-          const on = col <= c1 && cells[row * MAX + col]
-          if (on && start < 0) start = col
-          if (!on && start >= 0) {
-            ctx.rect(spotX(row, start) - DX / 2, spotY(row) - DY / 2 - BLEED,
-              (col - start) * DX + BLEED, DY + BLEED * 2)
-            start = -1
+        let start = c0
+        for (let col = c0; col <= c1; col++) {
+          const color = cells[row * MAX + col]
+          if (col < c1 && cells[row * MAX + col + 1] === color) continue
+          if (color) {
+            paths[color] ??= new Path2D()
+            paths[color].rect(spotX(row, start) - DX / 2, spotY(row) - DY / 2 - BLEED,
+              (col + 1 - start) * DX + BLEED, DY + BLEED * 2)
           }
+          start = col + 1
         }
       }
-      ctx.save()
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.fillStyle = ctx.createPattern(MESH, 'repeat')
-      ctx.fill()
-      ctx.restore()
+      const unzoom = ctx.getTransform().inverse() // keeps the pattern the same size at any zoom
+      paths.forEach((path, color) => {
+        const pattern = ctx.createPattern(meshFor(color), 'repeat')
+        pattern.setTransform(unzoom)
+        ctx.fillStyle = pattern
+        ctx.fill(path)
+      })
       return
     }
 
@@ -217,9 +240,9 @@ export function createWeave({ wire, tilt, spacing }) {
     for (let layer = 0; layer < LAYERS; layer++) {
       for (const part of ['shadow', 'metal']) {
         ctx.globalCompositeOperation = part === 'shadow' ? 'source-atop' : 'source-over'
-        each((row, col, on) => {
-          if (!on) return
-          const slice = SLICES[row % 2][layer]
+        each((row, col, color) => {
+          if (!color) return
+          const slice = slicesFor(color)[row % 2][layer]
           ctx.drawImage(slice[part], spotX(row, col) - MARGIN + slice.x, spotY(row) - MARGIN,
             slice.width, MARGIN * 2)
         })
@@ -235,6 +258,6 @@ export function createWeave({ wire, tilt, spacing }) {
   return {
     EDGE, pieceWidth, pieceHeight, gridForSize,
     PAINT_STEP: HIT_RADIUS / 2,
-    SPRITES, spotAt, spotsInBox, isDetailed, gridWidth, gridHeight, stamp, drawPiece,
+    SPRITES, previewFor, spotAt, spotsInBox, isDetailed, gridWidth, gridHeight, stamp, drawPiece,
   }
 }

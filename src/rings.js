@@ -7,6 +7,19 @@ const STIFF_AR = 3.3
 const LOOSE_AR = 4.5
 const MAX_AR = 6
 
+// Ring colors. tint = how much red, green and blue the metal reflects (0 to 1).
+// Designs store a color as its place in this list, starting from 1 (0 = no ring).
+export const RING_COLORS = [
+  { name: 'Silver', tint: [1, 1, 1] },
+  { name: 'Gold', tint: [1, 0.78, 0.32] },
+  { name: 'Copper', tint: [0.93, 0.55, 0.38] },
+  { name: 'Black', tint: [0.3, 0.31, 0.34] },
+  { name: 'Red', tint: [0.85, 0.16, 0.18] },
+  { name: 'Blue', tint: [0.2, 0.42, 0.9] },
+  { name: 'Green', tint: [0.2, 0.62, 0.36] },
+  { name: 'Purple', tint: [0.55, 0.32, 0.85] },
+]
+
 // ruler correction: change these once you've measured a real swatch
 export const RULER_CORRECTION = { x: 1, y: 1 }
 

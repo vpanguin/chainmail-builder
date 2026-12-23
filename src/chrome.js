@@ -106,3 +106,19 @@ export function paintChromeRing({ half, resolution, radiusX, radiusY, wire }) {
   ctx.putImageData(image, 0, 0)
   return canvas
 }
+
+// recolor a painted ring; the brightest spots stay close to white, so it still looks shiny
+export function tintRing(ring, tint) {
+  const canvas = document.createElement('canvas')
+  canvas.width = ring.width
+  canvas.height = ring.height
+  const image = ring.getContext('2d').getImageData(0, 0, ring.width, ring.height)
+  for (let i = 0; i < image.data.length; i += 4) {
+    for (let n = 0; n < 3; n++) {
+      const value = image.data[i + n]
+      image.data[i + n] = value * mix(tint[n], 1, 0.6 * (value / 255) ** 4)
+    }
+  }
+  canvas.getContext('2d').putImageData(image, 0, 0)
+  return canvas
+}

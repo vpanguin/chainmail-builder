@@ -52,7 +52,19 @@ input[type='number'], .toolbar select {
   font: inherit;
 }
 
+.swatch, .swatch:hover:not(:disabled) {
+  width: 26px;
+  height: 26px;
+  margin: 4px;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(160deg, white, var(--metal) 45%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+.swatch.picked { outline: 2px solid #1f2127; outline-offset: 2px; }
+
 .board {
+  position: relative;
   height: calc(100vh - 250px);
   min-height: 420px;
   overflow: hidden;
@@ -63,6 +75,19 @@ input[type='number'], .toolbar select {
 }
 
 .board canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.board .add {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d5d7de;
+  border-radius: 50%;
+  background: white;
+  color: #9ca3af;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  transition: color 0.15s;
+}
+.board .add:hover, .board .add:focus-visible { color: #1f2127; }
 .zoom { min-width: 52px; text-align: center; font-size: 14px; }
 
 footer { margin-top: 12px; color: #6b6f78; font-size: 13px; text-align: right; }

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { MAX, createWeave } from './weave'
-import { DEFAULT_RING, RULER_CORRECTION, describeRing } from './rings'
+import { MAX, createWeave, tinted } from './weave'
+import { DEFAULT_RING, RING_COLORS, RULER_CORRECTION, describeRing } from './rings'
 import AdvancedMenu from './AdvancedMenu'
 import Popup from './Popup'
 
@@ -13,6 +13,8 @@ const ZOOM_STEP = 1.25
 const WHEEL_SPEED = 0.0015
 const FIT_MAX_ZOOM = 1.5
 const FIT_FILL = 0.95
+const ADD_BUTTON = { size: 30, gap: 8 } // the + buttons, in screen pixels
+const ADD_MANY = 10 // rows or columns added by Shift-clicking +
 const EXPORT_MAX_SCALE = 2
 const EXPORT_MAX_PIXELS = 8000
 const UNITS = { // for typing in a target size
@@ -99,18 +101,20 @@ export default function App() {
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 })
   const [screen, setScreen] = useState({ w: 0, h: 0 })
   const [mode, setMode] = useState('place')
+  const [color, setColor] = useState(1) // place in RING_COLORS, starting from 1
   const [hover, setHover] = useState(null)
   const [box, setBox] = useState(null)
   const [selected, setSelected] = useState(null)
   const [space, setSpace] = useState(false)
   const [popup, setPopup] = useState(null)
   const drag = useRef(null)
+  const keepView = useRef(false)
   const canvasRef = useRef(null)
 
   const info = describeRing(ring)
   const weave = useMemo(() => createWeave(describeRing(ring)), [ring])
   const {
-    EDGE, PAINT_STEP, SPRITES, spotAt, spotsInBox, isDetailed,
+    EDGE, PAINT_STEP, SPRITES, previewFor, spotAt, spotsInBox, isDetailed,
     gridWidth, gridHeight, pieceWidth, pieceHeight, gridForSize, stamp, drawPiece,
   } = weave
 
@@ -123,20 +127,30 @@ export default function App() {
   const widthMm = pieceWidth(size.cols) * mmX
   const heightMm = pieceHeight(size.rows) * mmY
 
-  const ringCount = useMemo(() => {
-    let count = 0
+  const colorCounts = useMemo(() => {
+    const counts = RING_COLORS.map(() => 0)
     for (let row = 0; row < size.rows; row++) {
-      for (let col = 0; col < size.cols; col++) count += cells[row * MAX + col]
+      for (let col = 0; col < size.cols; col++) {
+        const at = cells[row * MAX + col]
+        if (at) counts[at - 1]++
+      }
     }
-    return count
+    return counts
   }, [cells, size, version])
+  const ringCount = colorCounts.reduce((sum, count) => sum + count, 0)
+  const colorList = RING_COLORS
+    .map(({ name }, i) => [name, colorCounts[i]])
+    .filter(([, count]) => count)
+    .map(([name, count]) => `${count.toLocaleString()} ${name.toLowerCase()}`)
 
   // ---------- changing rings ----------
-  function change(ids, value, step = { was: 1 - value, cells: [] }) {
+  // value is a color, or 0 for no ring. step remembers what was there, for Undo
+  function change(ids, value, step = { cells: [], was: [] }) {
     for (const id of ids) {
       if (cells[id] !== value) {
-        cells[id] = value
         step.cells.push(id)
+        step.was.push(cells[id])
+        cells[id] = value
       }
     }
     if (step.cells.length && !step.saved) {
@@ -149,7 +163,7 @@ export default function App() {
   function undo() {
     const step = history.pop()
     if (!step) return
-    for (const id of step.cells) cells[id] = step.was
+    step.cells.forEach((id, i) => { cells[id] = step.was[i] })
     setSelected(null)
     setVersion((v) => v + 1)
   }
@@ -183,13 +197,13 @@ export default function App() {
   }
 
   // the size boxes, filled in to match the grid on screen
-  function currentSize(name) {
+  function currentSize(name, grid = size) {
     const unit = UNITS[name]
     const show = (mm) => (mm / unit.mm).toFixed(unit.digits)
     return {
       unit: name, edited: false,
-      cols: unit ? show(widthMm) : size.cols,
-      rows: unit ? show(heightMm) : size.rows,
+      cols: unit ? show(pieceWidth(grid.cols) * mmX) : grid.cols,
+      rows: unit ? show(pieceHeight(grid.rows) * mmY) : grid.rows,
     }
   }
 
@@ -217,21 +231,47 @@ export default function App() {
     }
 
     setSizeForm({ ...sizeForm, edited: false })
-    const goingBig = next.rows > LIMIT || next.cols > LIMIT
+    confirmSize(next, () => applySize(next), () => setSizeForm(currentSize(sizeForm.unit)))
+  }
 
-    if (!goingBig || big) return applySize(next)
+  // ask first if this switches to the bigger layout
+  function confirmSize(next, apply, cancel) {
+    const goingBig = next.rows > LIMIT || next.cols > LIMIT
+    if (!goingBig || big) return apply()
 
     setPopup({
       title: 'Switch to bigger layout?',
       message: 'This may cause it to look worse when zoomed out.',
       note: `Small layout limit: ${LIMIT} × ${LIMIT}`,
       confirmLabel: 'Switch',
-      onConfirm: () => applySize(next),
+      onConfirm: apply,
       onCancel: () => {
-        setSizeForm(currentSize(sizeForm.unit))
+        cancel()
         setPopup(null)
       },
     })
+  }
+
+  // The + buttons: add rows or columns. The far edge stays put so the button stays under
+  // the mouse, and it zooms out when the near edge would go off screen.
+  function expand(side, amount) {
+    const next = { ...size, [side]: Math.min(MAX, size[side] + amount) }
+    confirmSize(next, () => {
+      const [axis, length, other, across, edge] = side === 'cols'
+        ? ['x', gridWidth, 'y', gridHeight(size.rows), RULER.left + ADD_BUTTON.gap]
+        : ['y', gridHeight, 'x', gridWidth(size.cols), RULER.top + ADD_BUTTON.gap]
+      const end = view[axis] + length(size[side]) * view.scale
+      const cutOff = view[axis] >= edge && end - length(next[side]) * view.scale < edge
+      const scale = cutOff ? clampScale((end - edge) / length(next[side])) : view.scale
+      setView({
+        scale,
+        [axis]: end - length(next[side]) * scale,
+        [other]: view[other] + (across * (view.scale - scale)) / 2,
+      })
+      keepView.current = true
+      applySize(next)
+      setSizeForm(currentSize(sizeForm.unit, next))
+    }, () => {})
   }
 
   // ---------- zoom ----------
@@ -251,7 +291,9 @@ export default function App() {
     const h = gridHeight(size.rows)
     const roomW = screen.w - RULER.left
     const roomH = screen.h - RULER.top
-    const scale = clampScale(Math.min(roomW / w, roomH / h, FIT_MAX_ZOOM) * FIT_FILL)
+    const buttons = 2 * (ADD_BUTTON.size + ADD_BUTTON.gap)
+    const scale = clampScale(Math.min(
+      (roomW - buttons) / w, (roomH - buttons) / h, FIT_MAX_ZOOM * FIT_FILL))
     setView({
       scale,
       x: RULER.left + (roomW - w * scale) / 2,
@@ -259,7 +301,10 @@ export default function App() {
     })
   }
 
-  useEffect(fit, [screen, size, weave])
+  useEffect(() => {
+    if (keepView.current) keepView.current = false
+    else fit()
+  }, [screen, size, weave])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -342,10 +387,10 @@ export default function App() {
     } else if (mode === 'select') {
       drag.current = { type: 'box' }
       setSelected(null)
-      setBox({ x1: p.x, y1: p.y, x2: p.x, y2: p.y, value: rightClick ? 0 : 1 })
+      setBox({ x1: p.x, y1: p.y, x2: p.x, y2: p.y, value: rightClick ? 0 : color })
     } else {
-      const value = rightClick || mode === 'erase' ? 0 : 1
-      drag.current = { type: 'paint', value, step: { was: 1 - value, cells: [] }, last: p }
+      const value = rightClick || mode === 'erase' ? 0 : color
+      drag.current = { type: 'paint', value, step: { cells: [], was: [] }, last: p }
       setSelected(null)
       paintLine(p, p)
     }
@@ -377,7 +422,7 @@ export default function App() {
       const ids = spotsInBox(final, size.rows, size.cols)
       change(ids, final.value)
 
-      if (final.value === 1 && ids.length) {
+      if (final.value && ids.length) {
         setSelected({
           ids,
           x1: Math.min(final.x1, final.x2), y1: Math.min(final.y1, final.y2),
@@ -422,9 +467,9 @@ export default function App() {
     }
 
     if (detailed && !drag.current && mode !== 'select' && hover !== null &&
-        cells[hover] === (mode === 'erase' ? 1 : 0)) {
+        (mode === 'erase' ? cells[hover] > 0 : cells[hover] !== color)) {
       ctx.globalAlpha = HOVER_OPACITY
-      stampId(SPRITES[mode], hover)
+      stampId(mode === 'erase' ? SPRITES.erase : previewFor(color), hover)
       ctx.globalAlpha = 1
     }
 
@@ -448,7 +493,7 @@ export default function App() {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0) // the ruler is drawn in screen pixels
     drawRuler(ctx, screen, view, EDGE, info.mmPerUnit)
-  }, [cells, version, view, screen, size, box, hover, selected, mode, detailScale, weave, ring])
+  }, [cells, version, view, screen, size, box, hover, selected, mode, color, detailScale, weave, ring])
 
   function savePng() {
     const w = gridWidth(size.cols)
@@ -478,6 +523,19 @@ export default function App() {
     onChange: (e) => setSizeForm({ ...sizeForm, [e.target.name]: e.target.value, edited: true }),
   }
 
+  // where the + buttons go: just past the grid's edge, halfway along the part you can see
+  const { size: button, gap } = ADD_BUTTON
+  const left = view.x + EDGE.x * view.scale
+  const top = view.y + EDGE.y * view.scale
+  const right = view.x + (gridWidth(size.cols) - EDGE.x) * view.scale
+  const bottom = view.y + (gridHeight(size.rows) - EDGE.y) * view.scale
+  const middle = (from, to, start, end) => (Math.max(from, start) + Math.min(to, end)) / 2 - button / 2
+  const addButtons = [
+    { side: 'cols', name: 'column', left: right + gap, top: middle(top, bottom, RULER.top, screen.h) },
+    { side: 'rows', name: 'row', left: middle(left, right, RULER.left, screen.w), top: bottom + gap },
+  ].filter((b) => size[b.side] < MAX && b.left >= RULER.left && b.top >= RULER.top &&
+    b.left < screen.w && b.top < screen.h)
+
   return (
     <main>
       <header>
@@ -492,6 +550,15 @@ export default function App() {
               onClick={() => { setMode(m); setSelected(null) }}>
               {m[0].toUpperCase() + m.slice(1)}
             </button>
+          ))}
+        </div>
+
+        <div className="group" role="group" aria-label="Ring color">
+          {RING_COLORS.map(({ name, tint }, i) => (
+            <button key={name} className={`swatch ${color === i + 1 ? 'picked' : ''}`}
+              title={name} aria-label={name} aria-pressed={color === i + 1}
+              style={{ '--metal': tinted([205, 208, 214], tint) }}
+              onClick={() => { setColor(i + 1); if (mode === 'erase') setMode('place') }} />
           ))}
         </div>
 
@@ -547,10 +614,20 @@ export default function App() {
           onMouseDown={(e) => e.preventDefault()}
           onContextMenu={(e) => e.preventDefault()}
         />
+        {screen.w > 0 && addButtons.map(({ side, name, left, top }) => (
+          <button key={side} className="add" aria-label={`Add a ${name}`}
+            title={`Add a ${name} (Shift-click for ${ADD_MANY})`}
+            style={{ left, top, width: button, height: button }}
+            onClick={(e) => expand(side, e.shiftKey ? ADD_MANY : 1)}>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 0V12M0 6H12" stroke="currentColor" strokeWidth="2" />
+            </svg>
+          </button>
+        ))}
       </div>
 
       <footer>
-        {ringCount.toLocaleString()} rings · grid ≈ {formatMm(widthMm)} × {formatMm(heightMm)} (estimate)
+        {ringCount.toLocaleString()} rings{colorList.length > 1 && ` (${colorList.join(', ')})`} · grid ≈ {formatMm(widthMm)} × {formatMm(heightMm)} (estimate)
       </footer>
 
       {popup && <Popup {...popup} />}
