@@ -14,11 +14,11 @@ const BLEED = 1
 const COLORS = {
   // [width, color], width is in wire thicknesses
   shadow: [[1.7, 'rgba(12, 15, 24, 0.08)'], [1.5, 'rgba(12, 15, 24, 0.1)'], [1.25, 'rgba(12, 15, 24, 0.14)']],
-  ghost: '#f1f1f4',
-  fill: '#93c5fd',
+  ghost: '#efefef',
+  fill: '#a3c396',
   remove: '#fca5a5',
   erase: '#d9534f',
-  farBackground: '#f4f4f6',
+  farBackground: '#f3f3f3',
   mesh: [123, 128, 138],
   meshLine: [180, 185, 193],
 }

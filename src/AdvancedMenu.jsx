@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { GAUGES, describeRing } from './rings'
 
-const field = { padding: '6px 8px', border: '1px solid #e2e3e8', borderRadius: 7, font: 'inherit' }
+const field = { padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 5, font: 'inherit' }
 
 export default function AdvancedMenu({ ring, onApply }) {
   const [draft, setDraft] = useState(ring)
@@ -40,10 +40,10 @@ export default function AdvancedMenu({ ring, onApply }) {
       </label>
       <button className="primary" style={{ margin: 0 }} disabled={!info.ok}>Apply</button>
 
-      <p style={{ width: '100%', margin: 0, fontSize: 13, color: info.ok ? '#6b6f78' : '#d9534f' }}>
+      <p style={{ width: '100%', margin: 0, fontSize: 15, color: info.ok ? 'var(--muted)' : '#b3372f' }}>
         {info.ar && `Aspect ratio ${info.ar.toFixed(2)}. `}{info.ok && `Rings tilt about ${Math.round(info.tilt)}°. `}{info.message}
       </p>
-      <p style={{ width: '100%', margin: 0, fontSize: 13, color: '#9a6700' }}>
+      <p style={{ width: '100%', margin: 0, fontSize: 15, color: '#80600f' }}>
         ⚠ Sizes are estimates for a piece spread open sideways. A relaxed or stretched piece will
         measure differently.
       </p>

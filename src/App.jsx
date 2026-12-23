@@ -27,9 +27,9 @@ const DASH_WIDTH = 2
 const MIDDLE_BUTTON = 1
 const RIGHT_BUTTON = 2
 
-const FILL_BOX = { line: '#60a5fa', shade: 'rgba(59, 130, 246, 0.08)', preview: 0.4 }
+const FILL_BOX = { line: '#557a4a', shade: 'rgba(85, 122, 74, 0.1)', preview: 0.4 }
 const REMOVE_BOX = { line: '#f87171', shade: 'rgba(239, 68, 68, 0.1)', preview: 0.6 }
-const SELECTED_LINE = '#9ca3af'
+const SELECTED_LINE = '#93a68b'
 
 const RULER = {
   top: 22, left: 40,        // strip sizes, in screen pixels
@@ -37,7 +37,8 @@ const RULER = {
   minorPerMajor: 5,
   major: 8, minor: 4,       // tick lengths
   steps: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], // mm
-  background: '#f7f7f9', ink: '#6b6f78', font: '10px system-ui, sans-serif',
+  background: '#f5f8f3', ink: '#56654f',
+  font: "12px 'EB Garamond Variable', 'Palatino Linotype', Palatino, Georgia, serif",
 }
 
 const clampScale = (s) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s))
@@ -98,6 +99,7 @@ export default function App() {
   const [cells] = useState(() => new Uint8Array(MAX * MAX))
   const [history] = useState(() => [])
   const [version, setVersion] = useState(0)
+  const [fontReady, setFontReady] = useState(false)
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 })
   const [screen, setScreen] = useState({ w: 0, h: 0 })
   const [mode, setMode] = useState('place')
@@ -326,6 +328,11 @@ export default function App() {
     }
   }, [])
 
+  // the rulers are painted, so repaint them once the font has loaded
+  useEffect(() => {
+    document.fonts.load(RULER.font).then(() => setFontReady(true), () => {})
+  }, [])
+
   // ---------- keyboard ----------
   useEffect(() => {
     function down(e) {
@@ -493,7 +500,7 @@ export default function App() {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0) // the ruler is drawn in screen pixels
     drawRuler(ctx, screen, view, EDGE, info.mmPerUnit)
-  }, [cells, version, view, screen, size, box, hover, selected, mode, color, detailScale, weave, ring])
+  }, [cells, version, view, screen, size, box, hover, selected, mode, color, detailScale, weave, ring, fontReady])
 
   function savePng() {
     const w = gridWidth(size.cols)
@@ -539,96 +546,104 @@ export default function App() {
   return (
     <main>
       <header>
+        <svg className="emblem" viewBox="0 0 64 28" aria-hidden="true">
+          <ellipse cx="16" cy="14" rx="11" ry="12" />
+          <ellipse cx="48" cy="14" rx="11" ry="12" />
+          <ellipse cx="32" cy="14" rx="11" ry="12" />
+        </svg>
         <h1>Chainmail Builder</h1>
         <p>Left-click to place, right-click to erase. Scroll to zoom, Space + drag to move.</p>
       </header>
 
-      <div className="toolbar">
-        <div className="group">
-          {['place', 'erase', 'select'].map((m) => (
-            <button key={m} className={mode === m ? 'active' : ''}
-              onClick={() => { setMode(m); setSelected(null) }}>
-              {m[0].toUpperCase() + m.slice(1)}
+      <div className="page">
+
+        <div className="toolbar">
+          <div className="group">
+            {['place', 'erase', 'select'].map((m) => (
+              <button key={m} className={mode === m ? 'active' : ''}
+                onClick={() => { setMode(m); setSelected(null) }}>
+                {m[0].toUpperCase() + m.slice(1)}
+              </button>
+            ))}
+          </div>
+
+          <div className="group" role="group" aria-label="Ring color">
+            {RING_COLORS.map(({ name, tint }, i) => (
+              <button key={name} className={`swatch ${color === i + 1 ? 'picked' : ''}`}
+                title={name} aria-label={name} aria-pressed={color === i + 1}
+                style={{ '--metal': tinted([205, 208, 214], tint) }}
+                onClick={() => { setColor(i + 1); if (mode === 'erase') setMode('place') }} />
+            ))}
+          </div>
+
+          <div className="group">
+            <button onClick={undo} disabled={history.length === 0}>Undo</button>
+            <button onClick={askClear}>Clear</button>
+          </div>
+
+          <div className="group">
+            <button onClick={() => zoomCenter(1 / ZOOM_STEP)}>−</button>
+            <span className="zoom">{Math.round(view.scale * 100)}%</span>
+            <button onClick={() => zoomCenter(ZOOM_STEP)}>+</button>
+            <button onClick={fit}>Fit</button>
+          </div>
+
+          <form className="group" onSubmit={resize}>
+            <label>
+              Width
+              <input name="cols" {...sizeInput} value={sizeForm.cols} />
+            </label>
+            <label>
+              Height
+              <input name="rows" {...sizeInput} value={sizeForm.rows} />
+            </label>
+            <select name="unit" aria-label="Size unit" value={sizeForm.unit} onChange={changeUnit}>
+              {['rings', ...Object.keys(UNITS)].map((u) => <option key={u}>{u}</option>)}
+            </select>
+            <button type="submit">Resize</button>
+          </form>
+
+          <div className="group">
+            <button className={advanced ? 'active' : ''} onClick={() => setAdvanced(!advanced)}>
+              Advanced
+            </button>
+          </div>
+
+          <button className="primary" onClick={savePng}>Save PNG</button>
+        </div>
+
+        {advanced && (
+          <AdvancedMenu ring={ring} onApply={(next) => { setRing(next); setSelected(null) }} />
+        )}
+
+        <div className="board">
+          <canvas
+            ref={canvasRef}
+            style={{ cursor: space ? 'grab' : mode === 'select' ? 'crosshair' : 'pointer' }}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => { drag.current = null; setBox(null) }}
+            onPointerLeave={() => setHover(null)}
+            onMouseDown={(e) => e.preventDefault()}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+          {screen.w > 0 && addButtons.map(({ side, name, left, top }) => (
+            <button key={side} className="add" aria-label={`Add a ${name}`}
+              title={`Add a ${name} (Shift-click for ${ADD_MANY})`}
+              style={{ left, top, width: button, height: button }}
+              onClick={(e) => expand(side, e.shiftKey ? ADD_MANY : 1)}>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M6 0V12M0 6H12" stroke="currentColor" strokeWidth="2" />
+              </svg>
             </button>
           ))}
         </div>
 
-        <div className="group" role="group" aria-label="Ring color">
-          {RING_COLORS.map(({ name, tint }, i) => (
-            <button key={name} className={`swatch ${color === i + 1 ? 'picked' : ''}`}
-              title={name} aria-label={name} aria-pressed={color === i + 1}
-              style={{ '--metal': tinted([205, 208, 214], tint) }}
-              onClick={() => { setColor(i + 1); if (mode === 'erase') setMode('place') }} />
-          ))}
-        </div>
-
-        <div className="group">
-          <button onClick={undo} disabled={history.length === 0}>Undo</button>
-          <button onClick={askClear}>Clear</button>
-        </div>
-
-        <div className="group">
-          <button onClick={() => zoomCenter(1 / ZOOM_STEP)}>−</button>
-          <span className="zoom">{Math.round(view.scale * 100)}%</span>
-          <button onClick={() => zoomCenter(ZOOM_STEP)}>+</button>
-          <button onClick={fit}>Fit</button>
-        </div>
-
-        <form className="group" onSubmit={resize}>
-          <label>
-            Width
-            <input name="cols" {...sizeInput} value={sizeForm.cols} />
-          </label>
-          <label>
-            Height
-            <input name="rows" {...sizeInput} value={sizeForm.rows} />
-          </label>
-          <select name="unit" aria-label="Size unit" value={sizeForm.unit} onChange={changeUnit}>
-            {['rings', ...Object.keys(UNITS)].map((u) => <option key={u}>{u}</option>)}
-          </select>
-          <button type="submit">Resize</button>
-        </form>
-
-        <div className="group">
-          <button className={advanced ? 'active' : ''} onClick={() => setAdvanced(!advanced)}>
-            Advanced
-          </button>
-        </div>
-
-        <button className="primary" onClick={savePng}>Save PNG</button>
+        <footer>
+          {ringCount.toLocaleString()} rings{colorList.length > 1 && ` (${colorList.join(', ')})`} · grid ≈ {formatMm(widthMm)} × {formatMm(heightMm)} (estimate)
+        </footer>
       </div>
-
-      {advanced && (
-        <AdvancedMenu ring={ring} onApply={(next) => { setRing(next); setSelected(null) }} />
-      )}
-
-      <div className="board">
-        <canvas
-          ref={canvasRef}
-          style={{ cursor: space ? 'grab' : mode === 'select' ? 'crosshair' : 'pointer' }}
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={() => { drag.current = null; setBox(null) }}
-          onPointerLeave={() => setHover(null)}
-          onMouseDown={(e) => e.preventDefault()}
-          onContextMenu={(e) => e.preventDefault()}
-        />
-        {screen.w > 0 && addButtons.map(({ side, name, left, top }) => (
-          <button key={side} className="add" aria-label={`Add a ${name}`}
-            title={`Add a ${name} (Shift-click for ${ADD_MANY})`}
-            style={{ left, top, width: button, height: button }}
-            onClick={(e) => expand(side, e.shiftKey ? ADD_MANY : 1)}>
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M6 0V12M0 6H12" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </button>
-        ))}
-      </div>
-
-      <footer>
-        {ringCount.toLocaleString()} rings{colorList.length > 1 && ` (${colorList.join(', ')})`} · grid ≈ {formatMm(widthMm)} × {formatMm(heightMm)} (estimate)
-      </footer>
 
       {popup && <Popup {...popup} />}
     </main>
