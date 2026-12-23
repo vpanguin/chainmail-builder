@@ -1,4 +1,5 @@
 import { DRAW_RADIUS as RADIUS } from './rings'
+import { paintChromeRing } from './chrome'
 
 export const MAX = 500
 
@@ -11,7 +12,6 @@ const MESH_LINE = 1 / 6
 const BLEED = 1
 
 const COLORS = {
-  metal: [[1, '#2b2e34'], [0.8, '#6d727b'], [0.6, '#959aa3'], [0.4, '#adb2ba'], [0.2, '#bfc4cb']], // [width, color]
   // [width, color], width is in wire thicknesses
   shadow: [[1.7, 'rgba(12, 15, 24, 0.08)'], [1.5, 'rgba(12, 15, 24, 0.1)'], [1.25, 'rgba(12, 15, 24, 0.14)']],
   ghost: '#f1f1f4',
@@ -117,33 +117,46 @@ export function createWeave({ wire, tilt, spacing }) {
     erase: makeSprite(COLORS.erase),
   }
 
+  const chrome = paintChromeRing({
+    half: MARGIN, resolution: SPRITE_RES, radiusX: RADIUS_X, radiusY: RADIUS, wire,
+  })
+
   // Even rows lean right side up, odd rows left side up. Each ring is cut into
   // slices from its lowest part to its highest.
-  const slices = (flip) => Array.from({ length: LAYERS }, (_, i) => {
+  const slices = (flip) => {
     const side = flip ? -1 : 1
-    const arcs = (padding) => {
-      const from = Math.acos((2 * (i + 1)) / LAYERS - 1) - padding
-      const to = Math.acos((2 * i) / LAYERS - 1) + padding
-      return [[from, to], [-to, -from]].map(([a, b]) => (flip ? [Math.PI - b, Math.PI - a] : [a, b]))
-    }
+    return Array.from({ length: LAYERS }, (_, i) => {
+      const arcs = (padding) => {
+        const from = Math.acos((2 * (i + 1)) / LAYERS - 1) - padding
+        const to = Math.acos((2 * i) / LAYERS - 1) + padding
+        return [[from, to], [-to, -from]].map(([a, b]) => (flip ? [Math.PI - b, Math.PI - a] : [a, b]))
+      }
 
-    // keep only the strip this slice covers, which is much faster to draw
-    const ends = [i, i + 1].map((n) => side * RADIUS_X * ((2 * n) / LAYERS - 1))
-    const x = Math.max(0, Math.floor(MARGIN + Math.min(...ends) - wire))
-    const width = Math.min(MARGIN * 2, Math.ceil(MARGIN + Math.max(...ends) + wire)) - x
-    const crop = (full) => {
-      const image = document.createElement('canvas')
-      image.width = width * SPRITE_RES
-      image.height = full.height
-      image.getContext('2d').drawImage(full, -x * SPRITE_RES, 0)
-      return image
-    }
-    return {
-      metal: crop(makeSprite(COLORS.metal, arcs(SLICE_PADDING))),
-      shadow: crop(makeSprite(COLORS.shadow, arcs(0))),
-      x, width,
-    }
-  })
+      // cut this slice out of the chrome ring
+      const metal = makeSprite([[1.2, '#000']], arcs(SLICE_PADDING))
+      const cut = metal.getContext('2d')
+      cut.setTransform(1, 0, 0, 1, 0, 0)
+      cut.globalCompositeOperation = 'source-in'
+      cut.drawImage(chrome, 0, 0)
+
+      // keep only the strip this slice covers, which is much faster to draw
+      const ends = [i, i + 1].map((n) => side * RADIUS_X * ((2 * n) / LAYERS - 1))
+      const x = Math.max(0, Math.floor(MARGIN + Math.min(...ends) - wire))
+      const width = Math.min(MARGIN * 2, Math.ceil(MARGIN + Math.max(...ends) + wire)) - x
+      const crop = (full) => {
+        const image = document.createElement('canvas')
+        image.width = width * SPRITE_RES
+        image.height = full.height
+        image.getContext('2d').drawImage(full, -x * SPRITE_RES, 0)
+        return image
+      }
+      return {
+        metal: crop(metal),
+        shadow: crop(makeSprite(COLORS.shadow, arcs(0))),
+        x, width,
+      }
+    })
+  }
   const SLICES = [slices(false), slices(true)]
 
   const meshSize = Math.round(MESH_TILE * (window.devicePixelRatio || 1))

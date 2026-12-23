@@ -74,6 +74,7 @@ Built with React and Vite. The rings are drawn on an HTML canvas.
 |---|---|
 | `src/App.jsx` | Main screen, tools, zoom and rulers |
 | `src/weave.js` | Ring layout and drawing |
+| `src/chrome.js` | Chrome look of the rings |
 | `src/rings.js` | Wire gauges, aspect ratio and tilt |
 | `src/AdvancedMenu.jsx` | Ring settings |
 | `src/Popup.jsx` | Popup messages |
