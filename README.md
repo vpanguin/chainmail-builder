@@ -1,16 +1,79 @@
-# React + Vite
+# Chainmail Builder
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Draw European 4-in-1 chainmail in your browser and see roughly how big it will be in real life.
 
-Currently, two official plugins are available:
+![Chainmail Builder with a partly filled grid](docs/screenshot.png)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- Place, erase and box-select rings
+- Set the wire gauge (AWG or SWG) and inner diameter, and see if the rings will work for this weave
+- Set the grid size in rings, centimeters or inches
+- See real-size rulers, a ring count and an estimated size
+- Save your design as a PNG
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run it
 
-## Expanding the Oxlint configuration
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+git clone https://github.com/vpanguin/chainmail-builder.git
+cd chainmail-builder
+npm install
+npm run dev
+```
+
+Then open the link it prints, usually http://localhost:5173.
+
+## How to use it
+
+1. **Pick your rings.** Click **Advanced**, choose a gauge and inner diameter, then click **Apply**. Fractions like `5/32` work too.
+2. **Set the size.** Type a width and height, choose rings, cm or inches, then click **Resize**. The app uses the closest whole number of rings, up to 500 × 500.
+3. **Draw.** Click or drag on the grid to place rings.
+4. **Save.** Click **Save PNG** to download a picture of your design.
+
+> **Designs aren't saved in the app yet.** Refreshing or closing the page clears your work, and a PNG can't be loaded back in.
+
+### Controls
+
+| Action | How |
+|---|---|
+| Place rings | Left-click or drag in **Place** mode |
+| Erase rings | Right-click or drag, or use **Erase** mode |
+| Fill an area | Drag a box in **Select** mode |
+| Clear an area | Right-drag a box in **Select** mode |
+| Delete the area you just filled | `Delete` or `Backspace` |
+| Deselect | `Esc` |
+| Zoom | Scroll, or use **−** and **+** |
+| Move around | `Space` + drag, or middle-click and drag |
+| See the whole grid | **Fit** |
+
+## Choosing rings
+
+Aspect ratio is the inner diameter divided by the wire thickness. The app works it out for you:
+
+| Aspect ratio | Result |
+|---|---|
+| Under 2.9 | Too tight to weave |
+| 2.9 to 3.3 | Works, but stiff |
+| 3.3 to 4.5 | Good |
+| 4.5 to 6 | Works, but loose |
+| Over 6 | Too loose to hold the pattern |
+
+## How accurate are the sizes?
+
+They're estimates. The app calculates how far the rings tilt and overlap when the piece is spread open sideways, but the numbers haven't been checked against real chainmail. Make a small test piece before buying rings for a big project.
+
+If you measure a test piece, you can adjust `RULER_CORRECTION` in `src/rings.js` to match it.
+
+## Code
+
+Built with React and Vite. The rings are drawn on an HTML canvas.
+
+| File | What it does |
+|---|---|
+| `src/App.jsx` | Main screen, tools, zoom and rulers |
+| `src/weave.js` | Ring layout and drawing |
+| `src/rings.js` | Wire gauges, aspect ratio and tilt |
+| `src/AdvancedMenu.jsx` | Ring settings |
+| `src/Popup.jsx` | Popup messages |
