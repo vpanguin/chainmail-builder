@@ -1,6 +1,6 @@
 # Chainmail Builder
 
-Draw European 4-in-1 chainmail in your browser and see roughly how big it will be in real life.
+Design European 4-in-1 chainmail right in your browser! Enter in your ring AWG/SWG and AR, accounts for ring thickness tilt, gives estimated size. Supports multiple colors and image exports.
 
 ![Chainmail Builder with rows of rings in eight colors](docs/screenshot.png)
 
