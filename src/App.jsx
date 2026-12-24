@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { MAX, createWeave, tinted } from './weave'
 import { DEFAULT_RING, RING_COLORS, RULER_CORRECTION, describeRing } from './rings'
+import { loadDesign, saveDesign } from './save'
 import AdvancedMenu from './AdvancedMenu'
 import Popup from './Popup'
 
 // ===== app settings =====
 const DEFAULT_SIZE = { rows: 20, cols: 20 }
 const LIMIT = 50
+const SAVE_DELAY = 300 // wait this long after a change before saving, in milliseconds
 const MIN_ZOOM = 0.01
 const MAX_ZOOM = 4
 const ZOOM_STEP = 1.25
@@ -90,13 +92,15 @@ function drawRuler(ctx, screen, view, edge, mmPerUnit) {
 }
 
 export default function App() {
-  const [size, setSize] = useState(DEFAULT_SIZE)
+  const [saved] = useState(loadDesign) // the design from last time, if there is one
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [size, setSize] = useState(saved?.size ?? DEFAULT_SIZE)
   const [sizeForm, setSizeForm] = useState({
-    unit: 'rings', cols: DEFAULT_SIZE.cols, rows: DEFAULT_SIZE.rows, edited: false,
+    unit: 'rings', cols: size.cols, rows: size.rows, edited: false,
   })
-  const [ring, setRing] = useState(DEFAULT_RING)
+  const [ring, setRing] = useState(saved?.ring ?? DEFAULT_RING)
   const [advanced, setAdvanced] = useState(false)
-  const [cells] = useState(() => new Uint8Array(MAX * MAX))
+  const [cells] = useState(() => saved?.cells ?? new Uint8Array(MAX * MAX))
   const [history] = useState(() => [])
   const [version, setVersion] = useState(0)
   const [fontReady, setFontReady] = useState(false)
@@ -189,6 +193,22 @@ export default function App() {
       onCancel: () => setPopup(null),
     })
   }
+
+  // ---------- saving ----------
+  // save shortly after each change, or right away if the page is closing
+  useEffect(() => {
+    const stop = () => {
+      clearTimeout(timer)
+      window.removeEventListener('pagehide', save)
+    }
+    const save = () => {
+      stop()
+      setSaveFailed(!saveDesign({ size, ring, cells }))
+    }
+    const timer = setTimeout(save, SAVE_DELAY)
+    window.addEventListener('pagehide', save)
+    return stop
+  }, [cells, version, size, ring])
 
   // ---------- size ----------
   function applySize(next) {
@@ -642,6 +662,7 @@ export default function App() {
 
         <footer>
           {ringCount.toLocaleString()} rings{colorList.length > 1 && ` (${colorList.join(', ')})`} · grid ≈ {formatMm(widthMm)} × {formatMm(heightMm)} (estimate)
+          {saveFailed && ' · ⚠ this browser is not saving your design'}
         </footer>
       </div>
 

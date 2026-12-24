@@ -33,7 +33,7 @@ Then open the link it prints, usually http://localhost:5173.
 3. **Draw.** Pick a color, then click or drag on the grid to place rings. Draw over a ring to change its color.
 4. **Save.** Click **Save PNG** to download a picture of your design.
 
-> **Designs aren't saved in the app yet.** Refreshing or closing the page clears your work, and a PNG can't be loaded back in.
+> **Your design saves itself** in your browser as you work, so it's still there after a refresh. It stays on that one browser and computer, and clearing your browsing data deletes it. Undo steps aren't kept, and a PNG can't be loaded back in.
 
 ### Controls
 
